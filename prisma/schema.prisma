@@ -1,0 +1,337 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model ICP {
+  id             String   @id @default(uuid())
+  name           String
+  industries     String[]
+  locations      String[]
+  roles          String[]
+  employeeMin    Int?
+  employeeMax    Int?
+  keywords       String[]
+  technologies   String[]
+  hiringSignals  Boolean  @default(false)
+  growthSignals  Boolean  @default(false)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  leads          Lead[]
+}
+
+model Company {
+  id            String   @id @default(uuid())
+  name          String
+  website       String?
+  domain        String?
+  industry      String?
+  subIndustry   String?
+  description   String?
+  location      String?
+  city          String?
+  state         String?
+  country       String?
+  employeeCount Int?
+  phone         String?
+  email         String?
+  contactPage   String?
+  linkedin      String?
+  facebook      String?
+  instagram     String?
+  source        String?
+  apolloId      String?
+  rawData       Json?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  contacts        Contact[]
+  leads           Lead[]
+  websiteAnalysis WebsiteAnalysis?
+
+  @@unique([domain])
+  @@index([country, industry])
+  @@index([apolloId])
+}
+
+model Contact {
+  id              String   @id @default(uuid())
+  companyId       String
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  firstName       String?
+  lastName        String?
+  fullName        String?
+  position        String?
+  seniority       String?
+  email           String?
+  emailConfidence Float?
+  phone           String?
+  linkedin        String?
+  apolloId        String?
+  source          String?
+  isVerified      Boolean  @default(false)
+  hasOptedOut     Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  outreachMessages OutreachMessage[]
+  conversations    Conversation[]
+
+  @@unique([companyId, email])
+  @@index([email])
+  @@index([apolloId])
+}
+
+model WebsiteAnalysis {
+  id               String   @id @default(uuid())
+  companyId        String   @unique
+  company          Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  services         String[]
+  teamSizeHint     String?
+  activeProjects   String[]
+  locations        String[]
+  painPoints       String[]
+  technologiesUsed String[]
+  hiringActivity   Boolean  @default(false)
+  hiringRoles      String[]
+  recentNews       String[]
+  summary          String?  @db.Text
+  rawContent       String?  @db.Text
+  analyzedAt       DateTime @default(now())
+}
+
+model Lead {
+  id               String     @id @default(uuid())
+  companyId        String
+  company          Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  icpId            String?
+  icp              ICP?       @relation(fields: [icpId], references: [id])
+  score            Float      @default(0)
+  tier             LeadTier   @default(COLD)
+  stage            LeadStage  @default(PROSPECT)
+  icpMatchScore    Float      @default(0)
+  contactScore     Float      @default(0)
+  growthScore      Float      @default(0)
+  techScore        Float      @default(0)
+  websiteScore     Float      @default(0)
+  engagementScore  Float      @default(0)
+  scoringNotes     String?
+  lastScored       DateTime?
+  assignedTo       String?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  campaigns CampaignLead[]
+  bookings  DemoBooking[]
+
+  @@unique([companyId, icpId])
+  @@index([score])
+  @@index([tier])
+  @@index([stage])
+}
+
+enum LeadTier {
+  HOT
+  WARM
+  COLD
+}
+
+enum LeadStage {
+  PROSPECT
+  CONTACTED
+  ENGAGED
+  QUALIFIED
+  DEMO_BOOKED
+  CUSTOMER
+  LOST
+}
+
+model Campaign {
+  id        String         @id @default(uuid())
+  name      String
+  icpId     String?
+  status    CampaignStatus @default(DRAFT)
+  channel   String         @default("email")
+  sequence  Json
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  leads    CampaignLead[]
+  messages OutreachMessage[]
+}
+
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  COMPLETED
+}
+
+model CampaignLead {
+  id           String          @id @default(uuid())
+  campaignId   String
+  campaign     Campaign        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  leadId       String
+  lead         Lead            @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  contactId    String?
+  status       ContactedStatus @default(PENDING)
+  currentStep  Int             @default(0)
+  lastActionAt DateTime?
+  nextActionAt DateTime?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@unique([campaignId, leadId])
+  @@index([nextActionAt])
+  @@index([status])
+}
+
+enum ContactedStatus {
+  PENDING
+  SCHEDULED
+  SENT
+  REPLIED
+  OPTED_OUT
+  BOUNCED
+  COMPLETED
+  SKIPPED
+}
+
+model OutreachMessage {
+  id         String        @id @default(uuid())
+  campaignId String?
+  campaign   Campaign?     @relation(fields: [campaignId], references: [id])
+  contactId  String
+  contact    Contact       @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  channel    String
+  subject    String?
+  body       String        @db.Text
+  step       Int           @default(1)
+  status     MessageStatus @default(DRAFT)
+  sentAt     DateTime?
+  openedAt   DateTime?
+  clickedAt  DateTime?
+  repliedAt  DateTime?
+  bouncedAt  DateTime?
+  externalId String?
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  events EmailEvent[]
+
+  @@index([contactId])
+  @@index([status])
+}
+
+enum MessageStatus {
+  DRAFT
+  SCHEDULED
+  SENT
+  OPENED
+  CLICKED
+  REPLIED
+  BOUNCED
+  FAILED
+}
+
+model EmailEvent {
+  id        String          @id @default(uuid())
+  messageId String
+  message   OutreachMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  event     String
+  metadata  Json?
+  createdAt DateTime        @default(now())
+
+  @@index([messageId])
+}
+
+model Conversation {
+  id          String   @id @default(uuid())
+  contactId   String
+  contact     Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  channel     String
+  messages    Json
+  intent      String?
+  aiResponse  String?  @db.Text
+  lastReplyAt DateTime?
+  resolved    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model DemoBooking {
+  id           String        @id @default(uuid())
+  leadId       String
+  lead         Lead          @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  contactName  String
+  contactEmail String
+  scheduledAt  DateTime
+  duration     Int           @default(30)
+  meetingLink  String?
+  calendarLink String?
+  notes        String?
+  status       BookingStatus @default(SCHEDULED)
+  summary      String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+}
+
+enum BookingStatus {
+  SCHEDULED
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+model OptOut {
+  id        String   @id @default(uuid())
+  email     String?
+  phone     String?
+  domain    String?
+  reason    String?
+  source    String?
+  createdAt DateTime @default(now())
+
+  @@unique([email])
+  @@index([domain])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([action])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model SystemConfig {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model PipelineRun {
+  id          String   @id @default(uuid())
+  status      String   @default("running")
+  phase       String?
+  discovered  Int      @default(0)
+  enriched    Int      @default(0)
+  scored      Int      @default(0)
+  contacted   Int      @default(0)
+  errors      Json?
+  startedAt   DateTime @default(now())
+  completedAt DateTime?
+}
